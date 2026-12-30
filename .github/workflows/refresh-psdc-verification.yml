@@ -5,6 +5,7 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,15 +26,15 @@ jobs:
           mkdir -p "$out"
           cp "$xml" "$out/verification-metadata.original.xml"
           status=0
-          bash gradlew :app:checkDebugAarMetadata --write-verification-metadata sha256 --no-daemon --stacktrace --console=plain 2>&1 | tee "$out/gradle.log" || status=$?
+          bash gradlew :app:assembleDebug --write-verification-metadata sha256 --no-daemon --stacktrace --console=plain 2>&1 | tee "$out/gradle.log" || status=$?
           cp "$xml" "$out/"
           git diff -- "$xml" > "$out/change.diff"
           cp "$out/change.diff" "$out/change.txt"
+          git diff --stat -- "$xml"
           cat "$out/change.txt"
           if [ ! -s "$out/change.diff" ]; then
             echo '::warning::No metadata changes'
           fi
-          grep -F 'name="core-ktx-1.8.0.module"' "$xml" || echo '::warning::core-ktx-1.8.0.module not found'
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
