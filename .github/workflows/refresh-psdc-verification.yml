@@ -16,14 +16,27 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - working-directory: examples/example-android/polar-sensor-data-collector
+      - name: Generate candidate checksums and review files
+        working-directory: examples/example-android/polar-sensor-data-collector
+        shell: bash
         run: |
-          bash gradlew --write-verification-metadata sha256 --dry-run :app:assembleDebug
-          mkdir -p "$GITHUB_WORKSPACE/review"
-          cp gradle/verification-metadata.xml "$GITHUB_WORKSPACE/review/"
-          git diff -- gradle/verification-metadata.xml > "$GITHUB_WORKSPACE/review/change.diff"
-          cat "$GITHUB_WORKSPACE/review/change.diff"
+          out="$GITHUB_WORKSPACE/review"
+          xml=gradle/verification-metadata.xml
+          mkdir -p "$out"
+          cp "$xml" "$out/verification-metadata.original.xml"
+          status=0
+          bash gradlew :app:checkDebugAarMetadata --write-verification-metadata sha256 --no-daemon --stacktrace --console=plain 2>&1 | tee "$out/gradle.log" || status=$?
+          cp "$xml" "$out/"
+          git diff -- "$xml" > "$out/change.diff"
+          cp "$out/change.diff" "$out/change.txt"
+          cat "$out/change.txt"
+          if [ ! -s "$out/change.diff" ]; then
+            echo '::warning::No metadata changes'
+          fi
+          grep -F 'name="core-ktx-1.8.0.module"' "$xml" || echo '::warning::core-ktx-1.8.0.module not found'
+          exit "$status"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: PSDC-verification-review
           path: review/
